@@ -1,5 +1,7 @@
 import javax.swing.*;
 import java.awt.*;
+import java.util.ArrayList;
+import java.util.Random;
 
 /**
  * Main graphical user interface for Part II of the Typing Race Simulator.
@@ -31,7 +33,27 @@ public class TypingRaceGUI
     private JLabel passagePreviewLabel;
     private JPanel typistEditorPanel;
 
+    private JPanel raceRowsPanel;
+    private JLabel raceInfoLabel;
+    private JProgressBar[] progressBars;
+    private JLabel[] passageLabels;
+    private JLabel[] statusLabels;
+
+    private JButton startButton;
+    private JButton resetButton;
+
+    private javax.swing.Timer raceTimer;
+    private ArrayList<GUITypist> typists;
+    private ArrayList<GUITypist> finishOrder;
+
+    private String currentPassage;
+    private int turnNumber;
+    private long raceStartTime;
+    private Random random;
+
     private static final int MAX_TYPISTS = 6;
+    private static final int TIMER_DELAY = 130;
+    private static final int NORMAL_SLIDE_BACK = 2;
 
     private static final Color BACKGROUND = new Color(45, 30, 42);
     private static final Color PANEL = new Color(65, 42, 61);
@@ -39,6 +61,9 @@ public class TypingRaceGUI
     private static final Color HOT_PINK = new Color(255, 105, 180);
     private static final Color SOFT_PINK = new Color(255, 192, 203);
     private static final Color DEEP_PINK = new Color(199, 21, 133);
+    private static final Color ROSE = new Color(255, 153, 204);
+    private static final Color BLUSH = new Color(255, 218, 233);
+    private static final Color LILAC_PINK = new Color(224, 170, 255);
     private static final Color TEXT = new Color(255, 238, 247);
 
     /**
@@ -71,20 +96,25 @@ public class TypingRaceGUI
      */
     private void buildFrame()
     {
+        random = new Random();
+        typists = new ArrayList<>();
+        finishOrder = new ArrayList<>();
+
         frame = new JFrame("Typing Race Simulator - GUI");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(1100, 720);
-        frame.setMinimumSize(new Dimension(950, 620));
+        frame.setSize(1120, 720);
+        frame.setMinimumSize(new Dimension(980, 620));
         frame.setLayout(new BorderLayout(10, 10));
         frame.getContentPane().setBackground(BACKGROUND);
 
         frame.add(buildTitlePanel(), BorderLayout.NORTH);
         frame.add(buildSetupPanel(), BorderLayout.WEST);
-        frame.add(buildPlaceholderPanel("Race display will go here"), BorderLayout.CENTER);
+        frame.add(buildRacePanel(), BorderLayout.CENTER);
         frame.add(buildPlaceholderPanel("Stats and leaderboard will go here"), BorderLayout.EAST);
 
         updateEnabledTypistRows();
         updatePassagePreview();
+        resetRaceDisplay();
 
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
@@ -170,8 +200,21 @@ public class TypingRaceGUI
 
         JButton previewButton = pinkButton("Preview setup");
         previewButton.addActionListener(e -> showSetupSummary());
+
+        startButton = pinkButton("Start race");
+        startButton.addActionListener(e -> startRace());
+
+        resetButton = pinkButton("Reset");
+        resetButton.addActionListener(e -> resetRaceDisplay());
+
+        JPanel buttonPanel = new JPanel(new GridLayout(1, 3, 6, 0));
+        buttonPanel.setBackground(PANEL);
+        buttonPanel.add(previewButton);
+        buttonPanel.add(startButton);
+        buttonPanel.add(resetButton);
+
         setupPanel.add(Box.createVerticalStrut(10));
-        setupPanel.add(previewButton);
+        setupPanel.add(buttonPanel);
 
         return setupPanel;
     }
@@ -243,6 +286,435 @@ public class TypingRaceGUI
     }
 
     /**
+     * Builds the central race display panel.
+     *
+     * @return race display panel
+     */
+    private JPanel buildRacePanel()
+    {
+        JPanel racePanel = new JPanel(new BorderLayout(8, 8));
+        racePanel.setBackground(PANEL);
+        racePanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(ROSE, 2),
+                BorderFactory.createEmptyBorder(10, 10, 10, 10)));
+
+        raceInfoLabel = new JLabel("Race display");
+        raceInfoLabel.setForeground(TEXT);
+        raceInfoLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
+
+        raceRowsPanel = new JPanel(new GridLayout(MAX_TYPISTS, 1, 0, 8));
+        raceRowsPanel.setBackground(PANEL);
+
+        progressBars = new JProgressBar[MAX_TYPISTS];
+        passageLabels = new JLabel[MAX_TYPISTS];
+        statusLabels = new JLabel[MAX_TYPISTS];
+
+        for (int i = 0; i < MAX_TYPISTS; i++)
+        {
+            raceRowsPanel.add(buildRaceRow(i));
+        }
+
+        racePanel.add(raceInfoLabel, BorderLayout.NORTH);
+        racePanel.add(raceRowsPanel, BorderLayout.CENTER);
+
+        return racePanel;
+    }
+
+    /**
+     * Builds one visual race row.
+     *
+     * @param index the row index
+     * @return race row panel
+     */
+    private JPanel buildRaceRow(int index)
+    {
+        JPanel row = new JPanel(new BorderLayout(5, 5));
+        row.setBackground(PANEL_LIGHT);
+        row.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(SOFT_PINK, 1),
+                BorderFactory.createEmptyBorder(6, 6, 6, 6)));
+
+        statusLabels[index] = new JLabel("Typist " + (index + 1));
+        statusLabels[index].setForeground(TEXT);
+        statusLabels[index].setFont(new Font("SansSerif", Font.BOLD, 12));
+
+        progressBars[index] = new JProgressBar(0, 100);
+        progressBars[index].setStringPainted(true);
+        progressBars[index].setForeground(HOT_PINK);
+        progressBars[index].setBackground(BACKGROUND);
+
+        passageLabels[index] = new JLabel(" ");
+        passageLabels[index].setOpaque(true);
+        passageLabels[index].setBackground(new Color(35, 25, 34));
+        passageLabels[index].setForeground(TEXT);
+        passageLabels[index].setFont(new Font("Monospaced", Font.PLAIN, 12));
+        passageLabels[index].setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+
+        row.add(statusLabels[index], BorderLayout.NORTH);
+        row.add(progressBars[index], BorderLayout.CENTER);
+        row.add(passageLabels[index], BorderLayout.SOUTH);
+
+        return row;
+    }
+
+    /**
+     * Starts a GUI race using the current setup choices.
+     */
+    private void startRace()
+    {
+        if (raceTimer != null && raceTimer.isRunning())
+        {
+            raceTimer.stop();
+        }
+
+        currentPassage = getSelectedPassage();
+
+        if (currentPassage.trim().length() == 0)
+        {
+            JOptionPane.showMessageDialog(frame, "Please enter a passage before starting the race.");
+            return;
+        }
+
+        typists = createTypistsFromInput();
+        finishOrder = new ArrayList<>();
+        turnNumber = 0;
+        raceStartTime = System.currentTimeMillis();
+
+        raceInfoLabel.setText("Race running | Passage length: " + currentPassage.length() +
+                " characters | Typists: " + typists.size());
+
+        startButton.setEnabled(false);
+        updateRaceDisplay();
+
+        raceTimer = new javax.swing.Timer(TIMER_DELAY, e -> runRaceTurn());
+        raceTimer.start();
+    }
+
+    /**
+     * Creates GUI typists from the current user input.
+     *
+     * @return list of typists
+     */
+    private ArrayList<GUITypist> createTypistsFromInput()
+    {
+        ArrayList<GUITypist> racers = new ArrayList<>();
+        int seatCount = (Integer) seatSpinner.getValue();
+
+        for (int i = 0; i < seatCount; i++)
+        {
+            String name = nameFields[i].getText().trim();
+
+            if (name.length() == 0)
+            {
+                name = "Typist " + (i + 1);
+            }
+
+            String symbolText = symbolFields[i].getText().trim();
+            char symbol;
+
+            if (symbolText.length() == 0)
+            {
+                symbol = (char) ('A' + i);
+            }
+            else
+            {
+                symbol = symbolText.charAt(0);
+            }
+
+            String style = (String) styleBoxes[i].getSelectedItem();
+            String keyboard = (String) keyboardBoxes[i].getSelectedItem();
+            String accessory = (String) accessoryBoxes[i].getSelectedItem();
+            String colourName = (String) colourBoxes[i].getSelectedItem();
+
+            GUITypist typist = new GUITypist(name, symbol, style, keyboard, accessory, getColour(colourName));
+            racers.add(typist);
+        }
+
+        return racers;
+    }
+
+    /**
+     * Runs one turn of the GUI race.
+     */
+    private void runRaceTurn()
+    {
+        turnNumber = turnNumber + 1;
+
+        for (GUITypist typist : typists)
+        {
+            if (!typist.isFinished())
+            {
+                advanceGUITypist(typist);
+
+                if (typist.getProgress() >= currentPassage.length())
+                {
+                    typist.setProgress(currentPassage.length());
+                    typist.setFinished(true);
+                    typist.setFinishMillis(System.currentTimeMillis() - raceStartTime);
+                    finishOrder.add(typist);
+                }
+            }
+        }
+
+        updateRaceDisplay();
+
+        if (finishOrder.size() == typists.size())
+        {
+            raceTimer.stop();
+            finishRace();
+        }
+    }
+
+    /**
+     * Advances one typist by one GUI race turn.
+     *
+     * @param typist the typist to advance
+     */
+    private void advanceGUITypist(GUITypist typist)
+    {
+        typist.setJustMistyped(false);
+
+        if (typist.getBurnoutTurnsRemaining() > 0)
+        {
+            typist.setBurnoutTurnsRemaining(typist.getBurnoutTurnsRemaining() - 1);
+            return;
+        }
+
+        double currentAccuracy = getCurrentAccuracy(typist);
+        double burnoutChance = typist.getBurnoutRisk();
+
+        if (caffeineBox.isSelected() && turnNumber > 10)
+        {
+            burnoutChance = burnoutChance + 0.025;
+        }
+
+        typist.increaseKeyStrokes();
+
+        if (random.nextDouble() < currentAccuracy)
+        {
+            typist.increaseCorrectStrokes();
+
+            int movement = 1;
+
+            if (random.nextDouble() < typist.getSpeedBoostChance())
+            {
+                movement = movement + 1;
+            }
+
+            if (caffeineBox.isSelected() && turnNumber <= 10)
+            {
+                movement = movement + 1;
+            }
+
+            typist.setProgress(typist.getProgress() + movement);
+        }
+        else
+        {
+            typist.increaseMistypes();
+            typist.setJustMistyped(true);
+
+            int slideBack = NORMAL_SLIDE_BACK;
+
+            if (autocorrectBox.isSelected())
+            {
+                slideBack = 1;
+            }
+
+            typist.setProgress(typist.getProgress() - slideBack);
+        }
+
+        if (random.nextDouble() < burnoutChance)
+        {
+            typist.increaseBurnoutCount();
+            typist.setBurnoutTurnsRemaining(typist.getBurnoutDuration());
+            typist.setAccuracy(typist.getAccuracy() - 0.01);
+        }
+    }
+
+    /**
+     * Calculates the current accuracy after global modifiers.
+     *
+     * @param typist the typist
+     * @return current accuracy
+     */
+    private double getCurrentAccuracy(GUITypist typist)
+    {
+        double value = typist.getAccuracy();
+
+        if (nightShiftBox.isSelected())
+        {
+            value = value - 0.08;
+        }
+
+        if (typist.getAccessory().equals("Energy Drink"))
+        {
+            if (typist.getProgress() < currentPassage.length() / 2)
+            {
+                value = value + 0.08;
+            }
+            else
+            {
+                value = value - 0.06;
+            }
+        }
+
+        return clamp(value);
+    }
+
+    /**
+     * Finishes the race and announces the winner.
+     */
+    private void finishRace()
+    {
+        startButton.setEnabled(true);
+
+        if (!finishOrder.isEmpty())
+        {
+            GUITypist winner = finishOrder.get(0);
+            JOptionPane.showMessageDialog(frame,
+                    "Winner: " + winner.getName() + "\n" +
+                            "Turns: " + turnNumber + "\n" +
+                            "Finish time: " + winner.getFinishMillis() + " ms",
+                    "Race complete", JOptionPane.INFORMATION_MESSAGE);
+
+            raceInfoLabel.setText("Race complete | Winner: " + winner.getName());
+        }
+    }
+
+    /**
+     * Updates all progress bars and passage labels.
+     */
+    private void updateRaceDisplay()
+    {
+        for (int i = 0; i < MAX_TYPISTS; i++)
+        {
+            if (i < typists.size())
+            {
+                GUITypist typist = typists.get(i);
+                int percent = (int) ((100.0 * typist.getProgress()) / currentPassage.length());
+
+                if (percent > 100)
+                {
+                    percent = 100;
+                }
+
+                progressBars[i].setVisible(true);
+                statusLabels[i].setVisible(true);
+                passageLabels[i].setVisible(true);
+
+                progressBars[i].setValue(percent);
+                progressBars[i].setString(percent + "%");
+                progressBars[i].setForeground(typist.getColour());
+
+                passageLabels[i].setText(buildPassageHtml(typist));
+
+                String status = typist.getSymbol() + "  " + typist.getName() +
+                        " | " + typist.getTypingStyle() +
+                        " | " + typist.getKeyboardType();
+
+                if (typist.getBurnoutTurnsRemaining() > 0)
+                {
+                    status = status + " | BURNT OUT (" + typist.getBurnoutTurnsRemaining() + ")";
+                }
+                else if (typist.hasJustMistyped())
+                {
+                    status = status + " | just mistyped";
+                }
+                else if (typist.isFinished())
+                {
+                    status = status + " | finished";
+                }
+
+                statusLabels[i].setText(status);
+            }
+            else
+            {
+                progressBars[i].setVisible(false);
+                statusLabels[i].setVisible(false);
+                passageLabels[i].setVisible(false);
+            }
+        }
+    }
+
+    /**
+     * Builds HTML text showing completed and remaining passage text.
+     *
+     * @param typist the typist
+     * @return HTML passage display
+     */
+    private String buildPassageHtml(GUITypist typist)
+    {
+        int progress = typist.getProgress();
+
+        if (progress > currentPassage.length())
+        {
+            progress = currentPassage.length();
+        }
+
+        String completed = escapeHtml(currentPassage.substring(0, progress));
+        String remaining = escapeHtml(currentPassage.substring(progress));
+        String colour = toHtmlColour(typist.getColour());
+
+        return "<html><span style='color:" + colour + "; font-weight:bold;'>" + completed +
+                "</span><span style='background-color:#ffb6d9;color:#2d1e2a;'>" + typist.getSymbol() +
+                "</span><span style='color:#ffeeF7;'>" + remaining + "</span></html>";
+    }
+
+    /**
+     * Resets the visual race display.
+     */
+    private void resetRaceDisplay()
+    {
+        if (raceTimer != null && raceTimer.isRunning())
+        {
+            raceTimer.stop();
+        }
+
+        currentPassage = getSelectedPassage();
+        typists = createPreviewTypists();
+        finishOrder = new ArrayList<>();
+
+        startButton.setEnabled(true);
+        raceInfoLabel.setText("Choose settings, then press Start race. Passage length: " + currentPassage.length());
+
+        updateRaceDisplay();
+    }
+
+    /**
+     * Creates preview typists so the display is not empty before the race.
+     *
+     * @return preview typists
+     */
+    private ArrayList<GUITypist> createPreviewTypists()
+    {
+        ArrayList<GUITypist> previewTypists = new ArrayList<>();
+        int seatCount = (Integer) seatSpinner.getValue();
+
+        for (int i = 0; i < seatCount; i++)
+        {
+            String name = nameFields[i].getText().trim();
+            if (name.length() == 0)
+            {
+                name = "Typist " + (i + 1);
+            }
+
+            String symbolText = symbolFields[i].getText().trim();
+            char symbol = symbolText.length() == 0 ? (char) ('A' + i) : symbolText.charAt(0);
+
+            previewTypists.add(new GUITypist(
+                    name,
+                    symbol,
+                    (String) styleBoxes[i].getSelectedItem(),
+                    (String) keyboardBoxes[i].getSelectedItem(),
+                    (String) accessoryBoxes[i].getSelectedItem(),
+                    getColour((String) colourBoxes[i].getSelectedItem())
+            ));
+        }
+
+        return previewTypists;
+    }
+
+    /**
      * Updates which typist rows are enabled based on the selected seat count.
      */
     private void updateEnabledTypistRows()
@@ -264,6 +736,11 @@ public class TypingRaceGUI
             keyboardBoxes[i].setEnabled(enabled);
             accessoryBoxes[i].setEnabled(enabled);
             colourBoxes[i].setEnabled(enabled);
+        }
+
+        if (progressBars != null)
+        {
+            resetRaceDisplay();
         }
     }
 
@@ -348,6 +825,7 @@ public class TypingRaceGUI
     private JPanel buildPlaceholderPanel(String text)
     {
         JPanel panel = new JPanel(new BorderLayout());
+        panel.setPreferredSize(new Dimension(270, 650));
         panel.setBackground(PANEL);
         panel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(HOT_PINK, 2),
@@ -391,10 +869,16 @@ public class TypingRaceGUI
     private JButton pinkButton(String text)
     {
         JButton button = new JButton(text);
+        button.setOpaque(true);
+        button.setContentAreaFilled(true);
+        button.setBorderPainted(true);
         button.setBackground(HOT_PINK);
-        button.setForeground(Color.WHITE);
+        button.setForeground(Color.BLACK);
         button.setFocusPainted(false);
         button.setFont(new Font("SansSerif", Font.BOLD, 12));
+        button.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(SOFT_PINK, 1),
+                BorderFactory.createEmptyBorder(6, 8, 6, 8)));
         return button;
     }
 
@@ -419,5 +903,62 @@ public class TypingRaceGUI
         box.setBackground(PANEL);
         box.setForeground(TEXT);
         box.setFocusPainted(false);
+    }
+
+    private Color getColour(String colourName)
+    {
+        if (colourName.equals("Soft Pink"))
+        {
+            return SOFT_PINK;
+        }
+        else if (colourName.equals("Deep Pink"))
+        {
+            return DEEP_PINK;
+        }
+        else if (colourName.equals("Rose"))
+        {
+            return ROSE;
+        }
+        else if (colourName.equals("Blush"))
+        {
+            return BLUSH;
+        }
+        else if (colourName.equals("Lilac Pink"))
+        {
+            return LILAC_PINK;
+        }
+        else
+        {
+            return HOT_PINK;
+        }
+    }
+
+    private double clamp(double value)
+    {
+        if (value < 0.0)
+        {
+            return 0.0;
+        }
+        else if (value > 1.0)
+        {
+            return 1.0;
+        }
+        else
+        {
+            return value;
+        }
+    }
+
+    private String escapeHtml(String text)
+    {
+        return text.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;");
+    }
+
+    private String toHtmlColour(Color colour)
+    {
+        return String.format("#%02x%02x%02x", colour.getRed(), colour.getGreen(), colour.getBlue());
     }
 }
