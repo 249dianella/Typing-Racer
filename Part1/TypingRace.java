@@ -345,4 +345,24 @@ public class TypingRace
             i = i + 1;
         }
     }
+
+    /**
+     * Main method used to run the textual typing race simulation.
+     *
+     * @param args command-line arguments, not used
+     */
+    public static void main(String[] args)
+    {
+        Typist typist1 = new Typist('①', "TURBOFINGERS", 0.85);
+        Typist typist2 = new Typist('②', "QWERTY_QUEEN", 0.60);
+        Typist typist3 = new Typist('③', "HUNT_N_PECK", 0.35);
+
+        TypingRace race = new TypingRace(40);
+
+        race.addTypist(typist1, 1);
+        race.addTypist(typist2, 2);
+        race.addTypist(typist3, 3);
+
+        race.startRace();
+    }
 }
