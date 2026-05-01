@@ -2,6 +2,8 @@ import javax.swing.*;
 import java.awt.*;
 import java.util.ArrayList;
 import java.util.Random;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 /**
  * Main graphical user interface for Part II of the Typing Race Simulator.
@@ -170,6 +172,24 @@ public class TypingRaceGUI
         styleTextArea(customPassageArea);
         customPassageArea.setLineWrap(true);
         customPassageArea.setWrapStyleWord(true);
+
+        customPassageArea.getDocument().addDocumentListener(new DocumentListener()
+        {
+            public void insertUpdate(DocumentEvent e)
+            {
+                useCustomPassage();
+            }
+
+            public void removeUpdate(DocumentEvent e)
+            {
+                useCustomPassage();
+            }
+
+            public void changedUpdate(DocumentEvent e)
+            {
+                useCustomPassage();
+            }
+        });
 
         seatSpinner = new JSpinner(new SpinnerNumberModel(3, 2, 6, 1));
         seatSpinner.addChangeListener(e -> updateEnabledTypistRows());
@@ -380,8 +400,8 @@ public class TypingRaceGUI
         turnNumber = 0;
         raceStartTime = System.currentTimeMillis();
 
-        raceInfoLabel.setText("Race running | Passage length: " + currentPassage.length() +
-                " characters | Typists: " + typists.size());
+        raceInfoLabel.setText("Running | Length: " + currentPassage.length() +
+                " chars | Typists: " + typists.size());
 
         startButton.setEnabled(false);
         updateRaceDisplay();
@@ -675,7 +695,7 @@ public class TypingRaceGUI
         finishOrder = new ArrayList<>();
 
         startButton.setEnabled(true);
-        raceInfoLabel.setText("Choose settings, then press Start race. Passage length: " + currentPassage.length());
+        raceInfoLabel.setText("Ready | Length: " + currentPassage.length() + " chars");
 
         updateRaceDisplay();
     }
@@ -753,6 +773,20 @@ public class TypingRaceGUI
         {
             String passage = getSelectedPassage();
             passagePreviewLabel.setText("Selected passage length: " + passage.length() + " characters");
+        }
+    }
+
+    private void useCustomPassage()
+    {
+        if (passageChoice != null && customPassageArea != null)
+        {
+            passageChoice.setSelectedItem("Custom");
+            updatePassagePreview();
+
+            if (raceTimer == null || !raceTimer.isRunning())
+            {
+                resetRaceDisplay();
+            }
         }
     }
 
