@@ -48,6 +48,10 @@ public class TypingRaceGUI
     private ArrayList<GUITypist> typists;
     private ArrayList<GUITypist> finishOrder;
 
+    private CumulativeStats cumulativeStats;
+    private JTextArea resultsTextArea;
+    private JTextArea leaderboardTextArea;
+
     private String currentPassage;
     private int turnNumber;
     private long raceStartTime;
@@ -101,6 +105,7 @@ public class TypingRaceGUI
         random = new Random();
         typists = new ArrayList<>();
         finishOrder = new ArrayList<>();
+        cumulativeStats = new CumulativeStats();
 
         frame = new JFrame("Typing Race Simulator - GUI");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -112,7 +117,7 @@ public class TypingRaceGUI
         frame.add(buildTitlePanel(), BorderLayout.NORTH);
         frame.add(buildSetupPanel(), BorderLayout.WEST);
         frame.add(buildRacePanel(), BorderLayout.CENTER);
-        frame.add(buildPlaceholderPanel("Stats and leaderboard will go here"), BorderLayout.EAST);
+        frame.add(buildStatsPanel(), BorderLayout.EAST);
 
         updateEnabledTypistRows();
         updatePassagePreview();
@@ -588,16 +593,113 @@ public class TypingRaceGUI
     {
         startButton.setEnabled(true);
 
+        calculateFinalStatistics();
+        cumulativeStats.addRaceResult(finishOrder);
+        updateStatsPanel();
+
         if (!finishOrder.isEmpty())
         {
             GUITypist winner = finishOrder.get(0);
             JOptionPane.showMessageDialog(frame,
                     "Winner: " + winner.getName() + "\n" +
                             "Turns: " + turnNumber + "\n" +
-                            "Finish time: " + winner.getFinishMillis() + " ms",
+                            "Finish time: " + winner.getFinishMillis() + " ms\n" +
+                            "WPM: " + String.format("%.1f", winner.getWpm()) + "\n" +
+                            "Accuracy: " + String.format("%.1f", winner.getAccuracyPercent()) + "%\n" +
+                            "Points earned: " + winner.getPointsEarned(),
                     "Race complete", JOptionPane.INFORMATION_MESSAGE);
 
             raceInfoLabel.setText("Race complete | Winner: " + winner.getName());
+        }
+    }
+
+
+    /**
+     * Calculates final WPM, accuracy percentage and reward points for all typists.
+     */
+    private void calculateFinalStatistics()
+    {
+        for (int i = 0; i < finishOrder.size(); i++)
+        {
+            GUITypist typist = finishOrder.get(i);
+
+            double wordsTyped = currentPassage.length() / 5.0;
+            double minutesTaken = typist.getFinishMillis() / 60000.0;
+
+            double wpm = 0.0;
+
+            if (minutesTaken > 0.0)
+            {
+                wpm = wordsTyped / minutesTaken;
+            }
+
+            double accuracyPercent = 0.0;
+
+            if (typist.getKeyStrokes() > 0)
+            {
+                accuracyPercent = (100.0 * typist.getCorrectStrokes()) / typist.getKeyStrokes();
+            }
+
+            typist.setWpm(wpm);
+            typist.setAccuracyPercent(accuracyPercent);
+            typist.setPointsEarned(calculatePoints(i + 1, typist));
+        }
+    }
+
+    /**
+     * Calculates reward points for one typist.
+     *
+     * Points account for finishing position, WPM, and burnout penalties.
+     *
+     * @param position finishing position
+     * @param typist the typist
+     * @return points earned
+     */
+    private int calculatePoints(int position, GUITypist typist)
+    {
+        int basePoints = typists.size() - position + 1;
+        int speedBonus = 0;
+
+        if (typist.getWpm() >= 80.0)
+        {
+            speedBonus = 2;
+        }
+        else if (typist.getWpm() >= 40.0)
+        {
+            speedBonus = 1;
+        }
+
+        int cleanRaceBonus = 0;
+
+        if (typist.getBurnoutCount() == 0)
+        {
+            cleanRaceBonus = 1;
+        }
+
+        int burnoutPenalty = typist.getBurnoutCount();
+
+        int points = basePoints + speedBonus + cleanRaceBonus - burnoutPenalty;
+
+        if (points < 0)
+        {
+            points = 0;
+        }
+
+        return points;
+    }
+
+    /**
+     * Updates the visible stats and leaderboard panel.
+     */
+    private void updateStatsPanel()
+    {
+        if (resultsTextArea != null && leaderboardTextArea != null)
+        {
+            resultsTextArea.setText(cumulativeStats.buildRaceResultsText(finishOrder));
+            leaderboardTextArea.setText(cumulativeStats.buildLeaderboardText());
+
+            resultsTextArea.setCaretPosition(0);
+            leaderboardTextArea.setCaretPosition(0);
         }
     }
 
@@ -632,17 +734,17 @@ public class TypingRaceGUI
                         " | " + typist.getTypingStyle() +
                         " | " + typist.getKeyboardType();
 
-                if (typist.getBurnoutTurnsRemaining() > 0)
+                if (typist.isFinished())
+                {
+                    status = status + " | finished";
+                }
+                else if (typist.getBurnoutTurnsRemaining() > 0)
                 {
                     status = status + " | BURNT OUT (" + typist.getBurnoutTurnsRemaining() + ")";
                 }
                 else if (typist.hasJustMistyped())
                 {
                     status = status + " | just mistyped";
-                }
-                else if (typist.isFinished())
-                {
-                    status = status + " | finished";
                 }
 
                 statusLabels[i].setText(status);
@@ -848,6 +950,73 @@ public class TypingRaceGUI
         }
 
         JOptionPane.showMessageDialog(frame, summary.toString(), "Setup preview", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /**
+     * Builds the right-side statistics and leaderboard panel.
+     *
+     * @return stats panel
+     */
+    private JPanel buildStatsPanel()
+    {
+        JPanel panel = new JPanel(new GridLayout(2, 1, 0, 10));
+        panel.setPreferredSize(new Dimension(330, 650));
+        panel.setBackground(PANEL);
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(HOT_PINK, 2),
+                BorderFactory.createEmptyBorder(10, 10, 10, 10)));
+
+        resultsTextArea = buildStatsTextArea("Race results will appear here after a race finishes.");
+        leaderboardTextArea = buildStatsTextArea("Leaderboard will appear here after a race finishes.");
+
+        panel.add(wrapStatsArea("Latest race", resultsTextArea));
+        panel.add(wrapStatsArea("Leaderboard and history", leaderboardTextArea));
+
+        return panel;
+    }
+
+    /**
+     * Creates a styled text area for statistics.
+     *
+     * @param text starting text
+     * @return styled text area
+     */
+    private JTextArea buildStatsTextArea(String text)
+    {
+        JTextArea area = new JTextArea(text);
+        area.setEditable(false);
+        area.setLineWrap(false);
+        area.setWrapStyleWord(false);
+        area.setBackground(new Color(35, 25, 34));
+        area.setForeground(TEXT);
+        area.setFont(new Font("Monospaced", Font.PLAIN, 11));
+        area.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        return area;
+    }
+
+    /**
+     * Wraps a statistics text area with a titled panel and scroll pane.
+     *
+     * @param title title for the area
+     * @param area text area to wrap
+     * @return wrapped panel
+     */
+    private JPanel wrapStatsArea(String title, JTextArea area)
+    {
+        JPanel panel = new JPanel(new BorderLayout(4, 4));
+        panel.setBackground(PANEL);
+
+        JLabel label = new JLabel(title);
+        label.setForeground(HOT_PINK);
+        label.setFont(new Font("SansSerif", Font.BOLD, 14));
+
+        JScrollPane scrollPane = new JScrollPane(area);
+        scrollPane.setBorder(BorderFactory.createLineBorder(SOFT_PINK, 1));
+
+        panel.add(label, BorderLayout.NORTH);
+        panel.add(scrollPane, BorderLayout.CENTER);
+
+        return panel;
     }
 
     /**
