@@ -2,55 +2,115 @@
 
 Object Oriented Programming Project — ECS414U
 
+This project contains two versions of a typing race simulator:
+
+- Part 1: Textual command-line simulation
+- Part 2: Graphical Java Swing simulation
+
+Typists race through a passage of text. Correct typing moves a typist forwards, mistypes make them slide backwards, and burnout temporarily freezes them for several turns.
+
 ## Project Structure
 
-```
+```text
 TypingRaceSimulator/
-├── Part1/    # Textual simulation (Java, command-line)
-└── Part2/    # GUI simulation (to be completed)
+├── Part1/    # Textual simulation
+├── Part2/    # GUI simulation
+└── README.md
 ```
+
+## Requirements
+
+- Java Development Kit (JDK) 11 or higher
+- No external libraries required
+- Part 2 uses Java Swing, which is included in the standard JDK
 
 ## Part 1 — Textual Simulation
 
 ### How to compile
 
+From the root folder `TypingRaceSimulator`, run:
+
 ```bash
-cd Part1
-javac Typist.java TypingRace.java
+javac Part1/*.java
 ```
 
 ### How to run
 
-The race is started by calling `startRace()` on a `TypingRace` object.
-A simple way to test this is to add a `main` method to `TypingRace`, for example:
-
-```java
-public static void main(String[] args) {
-    TypingRace race = new TypingRace(40);
-    race.addTypist(new Typist('①', "TURBOFINGERS", 0.85), 1);
-    race.addTypist(new Typist('②', "QWERTY_QUEEN",  0.60), 2);
-    race.addTypist(new Typist('③', "HUNT_N_PECK",   0.30), 3);
-    race.startRace();
-}
-```
-
-Then run:
+From the root folder, run:
 
 ```bash
-java TypingRace
+java -cp Part1 TypingRace
 ```
+
+The textual race is started using the `startRace()` method on a `TypingRace` object. A main method has been added to allow the textual simulation to be run directly from the command line.
 
 ## Part 2 — GUI Simulation
 
-To be implemented as part of the coursework. Place all GUI-related source files in this folder. The graphical version is started by calling `startRaceGUI()`.
+The graphical version is stored in the `Part2` folder.
 
-## Dependencies
+### How to compile
 
-- Java Development Kit (JDK) 11 or higher
-- No external libraries required for Part 1
-- Part 2 may use Java Swing (included in standard JDK) or JavaFX
+From the root folder `TypingRaceSimulator`, run:
+
+```bash
+javac Part2/*.java
+```
+
+### How to run
+
+From the root folder, run:
+
+```bash
+java -cp Part2 TypingRaceGUIRunner
+```
+
+The GUI can also be launched through the `startRaceGUI()` method in `TypingRaceGUI`.
+
+## Part 2 Features
+
+The GUI version includes:
+
+- Passage selection: short, medium, long, or custom passage
+- Seat count selection from 2 to 6 typists
+- Difficulty modifiers:
+  - Autocorrect reduces slide-back after mistypes
+  - Caffeine Mode gives an early speed boost but increases later burnout risk
+  - Night Shift reduces accuracy for all typists
+- Customisable typists:
+  - Name
+  - Symbol
+  - Typing style
+  - Keyboard type
+  - Accessory
+  - Colour
+- Animated race display with progress bars
+- Highlighted passage text showing each typist's cursor position
+- Mistype and burnout status messages
+- Winner popup after the race completes
+- Race statistics:
+  - Finishing position
+  - Words per minute
+  - Accuracy percentage
+  - Burnout count
+  - Points earned
+- Cumulative leaderboard and race history
+- Reward system based on finishing position, WPM, and burnout penalties
+
+## Git Workflow
+
+The project was developed using Git.
+
+Part 2 GUI work was completed on the `gui-development` branch. The GUI was developed through separate commits for each major stage:
+
+1. Initial Swing GUI frame
+2. Race setup controls and typist customisation inputs
+3. GUI typist model and attribute calculations
+4. Animated race display and timer logic
+5. Statistics, history table and leaderboard rewards
+6. GUI layout polish and local runner
 
 ## Notes
 
-- All code should compile and run using standard command-line tools without any IDE-specific configuration.
-- The starter code in Part1 was originally written by Ty Posaurus. It contains known issues — finding and fixing them is part of the coursework.
+All code is designed to compile and run using standard command-line tools without requiring any IDE-specific configuration.
+
+The starter code in Part1 was originally written by Ty Posaurus and contained known issues. Finding and fixing these issues formed part of the coursework.
