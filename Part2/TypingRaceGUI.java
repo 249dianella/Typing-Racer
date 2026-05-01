@@ -221,6 +221,15 @@ public class TypingRaceGUI
         setupPanel.add(Box.createVerticalStrut(12));
 
         setupPanel.add(sectionLabel("Customise typists"));
+
+        JLabel customisationGuide = new JLabel(
+                "<html>Each row: <b>Name</b> | <b>Symbol</b> | <b>Typing style</b><br>" +
+                        "<b>Keyboard</b> | <b>Accessory</b> | <b>Colour</b></html>");
+        customisationGuide.setForeground(TEXT);
+        customisationGuide.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        customisationGuide.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
+
+        setupPanel.add(customisationGuide);
         setupPanel.add(buildTypistEditorPanel());
 
         JButton previewButton = pinkButton("Preview setup");
@@ -296,6 +305,13 @@ public class TypingRaceGUI
 
             styleTextField(nameFields[i]);
             styleTextField(symbolFields[i]);
+
+            nameFields[i].setToolTipText("Typist name");
+            symbolFields[i].setToolTipText("Single character used as the typist cursor");
+            styleBoxes[i].setToolTipText("Typing style: changes accuracy, speed and burnout risk");
+            keyboardBoxes[i].setToolTipText("Keyboard type: changes speed and mistype behaviour");
+            accessoryBoxes[i].setToolTipText("Accessory: gives a performance modifier");
+            colourBoxes[i].setToolTipText("Colour used for this typist's progress");
 
             row.add(nameFields[i]);
             row.add(symbolFields[i]);
@@ -1025,24 +1041,7 @@ public class TypingRaceGUI
      * @param text text to display inside the panel
      * @return placeholder panel
      */
-    private JPanel buildPlaceholderPanel(String text)
-    {
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.setPreferredSize(new Dimension(270, 650));
-        panel.setBackground(PANEL);
-        panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(HOT_PINK, 2),
-                BorderFactory.createEmptyBorder(20, 20, 20, 20)));
 
-        JLabel label = new JLabel(text);
-        label.setForeground(TEXT);
-        label.setFont(new Font("SansSerif", Font.BOLD, 16));
-        label.setHorizontalAlignment(SwingConstants.CENTER);
-
-        panel.add(label, BorderLayout.CENTER);
-
-        return panel;
-    }
 
     private JLabel sectionLabel(String text)
     {
